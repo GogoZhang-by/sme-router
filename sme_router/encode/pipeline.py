@@ -1,0 +1,87 @@
+"""L1-统一画像管线：三通道拼接 -> 标准化 -> 降维到统一维度 z。
+
+对外只暴露 build_profile()，L2 只认这个函数产出的 (n, PROFILE_DIM) 矩阵。
+use_text / use_graph 两个开关供消融实验使用，默认全开。
+"""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+from sme_router import config as C
+from sme_router.encode import graph_channel as G
+from sme_router.encode import structured as S
+from sme_router.encode import text_channel as T
+
+
+def load_data(processed: str | None = None, edges_path: str | None = None):
+    """读取客户表与边表。默认走 data/ 下的标准路径。"""
+    p = C.PROCESSED_DIR / "customers.json" if processed is None else None
+    customers = json.loads(open(processed or p, encoding="utf-8").read())
+    import csv
+    ep = edges_path or (C.GRAPH_DIR / "edges.csv")
+    edges = []
+    with open(ep, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            edges.append(row)
+    return customers, edges
+
+
+def build_profile(customers: list[dict], edges: list[dict],
+                  use_text: bool = True, use_graph: bool = True,
+                  dim: int = C.PROFILE_DIM, seed: int = C.SEED,
+                  return_parts: bool = False):
+    """构建统一画像向量。
+
+    返回 (z, meta)。当 return_parts=True 时额外返回各通道原始矩阵，
+    用于消融归因与可视化。
+    """
+    node_ids = [c["customer_id"] for c in customers]
+
+    struct, s_cols, s_meta = S.build_structured_features(customers)
+    parts = {"structured": struct}
+
+    if use_text:
+        text, t_cols, t_meta = T.build_text_features(customers)
+        parts["text"] = text
+    else:
+        t_meta = {"dim": 0, "encoder": "disabled"}
+
+    if use_graph:
+        g = G.build_graph(edges, node_ids, struct, seed=seed)
+        emb, losses = G.train_graphsage(g, seed=seed)
+        parts["graph"] = emb
+        g_meta = {"dim": emb.shape[1], "n_edges": g["n_edges"],
+                  "final_loss": float(losses[-1]), "loss_history": losses}
+    else:
+        g_meta = {"dim": 0, "encoder": "disabled"}
+
+    blocks = [struct] + ([parts["text"]] if use_text else []) + \
+             ([parts["graph"]] if use_graph else [])
+    raw = np.hstack(blocks)
+
+    raw = StandardScaler().fit_transform(raw)
+
+    if raw.shape[1] > dim:
+        z = PCA(n_components=dim, random_state=seed).fit_transform(raw)
+        reduced = True
+    else:
+        z, reduced = raw, False
+
+    if z.shape[1] < dim:
+        z = np.pad(z, ((0, 0), (0, dim - z.shape[1])))
+
+    meta = {
+        "dim": int(z.shape[1]),
+        "raw_dim": int(raw.shape[1]),
+        "pca_applied": reduced,
+        "use_text": use_text,
+        "use_graph": use_graph,
+        "structured": s_meta,
+        "text": t_meta,
+        "graph": g_meta,
+    }
+    return (z, meta, parts) if return_parts else (z, meta)

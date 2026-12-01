@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  quality:
+    name: quality / py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Type check (mypy)
+        run: mypy sme_router
+        continue-on-error: true
+      - name: Unit tests (pytest)
+        run: pytest
+
+  smoke:
+    name: smoke / end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -e .
+      - name: Generate placeholder data
+        run: python -m scripts.make_placeholder_data
+      - name: Run full pipeline + ablation
+        run: python -m sme_router.pipeline --stage all
+      - name: Assert LinUCB efficiency > 0.85
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          abl = pd.read_csv("experiments/ablation.csv")
+          full = abl[abl["variant"] == "full"].iloc[0]
+          assert full["efficiency"] > 0.85, f"full efficiency too low: {full['efficiency']}"
+          print(f"smoke OK: full efficiency = {full['efficiency']:.4f}")
+          PY

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 620" width="100%" height="auto" font-family="PingFang SC, system-ui, Segoe UI, Roboto, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#A1A1AA"></path>
+    </marker>
+    <marker id="ahb" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#0FDC78"></path>
+    </marker>
+  </defs>
+
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#171717">普惠小微获客策略路由台 · 三层架构</text>
+
+  <text x="40" y="40" font-size="12" fill="#52525B">输入 data/</text>
+  <rect x="150" y="46" width="180" height="44" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="240" y="72" text-anchor="middle" font-size="14" fill="#171717">customers.json</text>
+  <rect x="390" y="46" width="180" height="44" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="480" y="72" text-anchor="middle" font-size="14" fill="#171717">edges.csv</text>
+
+  <rect x="40" y="118" width="640" height="150" rx="12" fill="#F7F7F8" stroke="#D3D4DA" stroke-dasharray="5 4"></rect>
+  <text x="56" y="140" font-size="12" fill="#52525B">L1 · 编码 encode/（读出客户是谁）</text>
+  <rect x="56" y="152" width="192" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="152" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">结构化</text>
+  <text x="152" y="194" text-anchor="middle" font-size="12" fill="#52525B">27 维</text>
+  <rect x="264" y="152" width="192" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="360" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">文本</text>
+  <text x="360" y="194" text-anchor="middle" font-size="12" fill="#52525B">8 维</text>
+  <rect x="472" y="152" width="192" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="568" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">图谱</text>
+  <text x="568" y="194" text-anchor="middle" font-size="12" fill="#52525B">10 维</text>
+  <rect x="250" y="220" width="220" height="34" rx="17" fill="#E5FFF2" stroke="#0FDC78" stroke-width="1.5"></rect>
+  <text x="360" y="241" text-anchor="middle" font-size="14" font-weight="600" fill="#004D26">PCA → 16 维画像 z</text>
+
+  <rect x="40" y="300" width="640" height="150" rx="12" fill="#F7F7F8" stroke="#D3D4DA" stroke-dasharray="5 4"></rect>
+  <text x="56" y="322" font-size="12" fill="#52525B">L2 · 决策 decide/（决定推什么）</text>
+  <rect x="56" y="334" width="192" height="52" rx="8" fill="#E5FFF2" stroke="#0FDC78" stroke-width="1.5"></rect>
+  <text x="152" y="364" text-anchor="middle" font-size="14" font-weight="600" fill="#004D26">LinUCB · 主策略</text>
+  <rect x="264" y="334" width="192" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="360" y="364" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">ε-greedy · 基线</text>
+  <rect x="472" y="334" width="192" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="568" y="364" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">12 臂 · 3×4</text>
+  <rect x="264" y="404" width="192" height="36" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="360" y="426" text-anchor="middle" font-size="14" fill="#171717">Simulator · 纯函数奖励</text>
+
+  <rect x="40" y="496" width="640" height="110" rx="12" fill="#F7F7F8" stroke="#D3D4DA" stroke-dasharray="5 4"></rect>
+  <text x="56" y="518" font-size="12" fill="#52525B">L3 · 生成 generate/（决定怎么说）</text>
+  <rect x="140" y="530" width="200" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="240" y="560" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">话术生成 script_gen</text>
+  <rect x="380" y="530" width="200" height="52" rx="8" fill="#FFFFFF" stroke="#D3D4DA"></rect>
+  <text x="480" y="560" text-anchor="middle" font-size="14" font-weight="600" fill="#171717">合规闸门 compliance</text>
+
+  <path d="M 240 90 L 240 116" stroke="#A1A1AA" stroke-width="1.5" fill="none" marker-end="url(#ah)"></path>
+  <path d="M 480 90 L 480 116" stroke="#A1A1AA" stroke-width="1.5" fill="none" marker-end="url(#ah)"></path>
+  <path d="M 152 204 L 300 218" stroke="#A1A1AA" stroke-width="1.5" fill="none" marker-end="url(#ah)"></path>
+  <path d="M 360 204 L 360 218" stroke="#A1A1AA" stroke-width="1.5" fill="none" marker-end="url(#ah)"></path>
+  <path d="M 568 204 L 420 218" stroke="#A1A1AA" stroke-width="1.5" fill="none" marker-end="url(#ah)"></path>
+  <path d="M 360 254 L 360 298" stroke="#0FDC78" stroke-width="2" fill="none" marker-end="url(#ahb)"></path>
+  <text x="372" y="278" font-size="12" fill="#52525B">z（16维）</text>
+  <path d="M 360 450 L 360 494" stroke="#0FDC78" stroke-width="2" fill="none" marker-end="url(#ahb)"></path>
+  <text x="372" y="474" font-size="12" fill="#52525B">arm_id</text>
+  <path d="M 300 404 L 170 388" stroke="#A1A1AA" stroke-width="1.2" stroke-dasharray="4 4" fill="none" marker-end="url(#ah)"></path>
+</svg>

@@ -1,0 +1,3 @@
+policy,T,avg_reward,tail_reward,cum_reward,cum_regret,regret_per_round,oracle_mean,efficiency
+epsilon-greedy,6000,0.6221,0.6388,3732.67,655.29,0.10921,0.735,0.8464
+linucb,6000,0.6457,0.6577,3874.5,536.21,0.08937,0.735,0.8786

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "如果你在研究中使用了本项目，请按如下方式引用。"
+title: "sme-router：普惠小微获客策略路由台"
+type: software
+authors:
+  - name: "GogoZhang-by"
+license: Apache-2.0
+version: 0.1.0
+date-released: 2026-12-01
+keywords:
+  - multi-armed-bandit
+  - linucb
+  - graph-neural-network
+  - sme
+  - fintech
+abstract: "面向普惠小微客户获客的三层路由系统：L1 三通道编码（结构化 / 文本 / 图谱）合成画像向量，L2 上下文多臂老虎机（LinUCB）做策略路由，L3 模板话术生成并强制过合规闸门。"

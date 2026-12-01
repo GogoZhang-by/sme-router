@@ -1,0 +1,5 @@
+policy,T,avg_reward,tail_reward,cum_reward,cum_regret,regret_per_round,oracle_mean,efficiency,variant
+full(linucb),6000,0.6457,0.6577,3874.5,536.21,0.08937,0.735,0.8786,full
+no_graph(linucb),6000,0.6297,0.6385,3777.93,621.25,0.10354,0.735,0.8567,no_graph
+no_text(linucb),6000,0.63,0.637,3780.25,630.75,0.10512,0.735,0.8572,no_text
+structured_only(eps-greedy),6000,0.6221,0.6388,3732.67,655.29,0.10921,0.735,0.8464,structured_only
