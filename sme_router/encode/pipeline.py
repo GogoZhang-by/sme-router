@@ -5,6 +5,8 @@ use_text / use_graph 两个开关供消融实验使用，默认全开。
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
@@ -16,18 +18,38 @@ from sme_router.encode import text_channel as T
 from sme_router.storage import LocalFileStore, get_store
 
 
+def _id_key(cid: str) -> tuple[int, object]:
+    """节点 ID 数值排序键：K-01..K-200 按数字升序，避免字符串序把 K-100 排到 K-18 前。
+
+    原始数据文件即按此顺序生成；统一数值序后，local（文件序）与 hbase（rowkey 字符串序）
+    读出的节点顺序被对齐到同一 canonical 序，下游 GNN 按位置索引的负采样结果才跨后端一致。
+    """
+    m = re.search(r"\d+", cid)
+    return (0, int(m.group())) if m else (1, cid)
+
+
 def load_data(processed: str | None = None, edges_path: str | None = None):
     """读取客户表与边表。
 
     数据来源由 ``config.STORAGE_BACKEND`` 决定（``local`` 读 data/ 目录，
     ``hbase`` 走 HBase REST）。显式传入 ``processed`` / ``edges_path`` 时
     强制走本地文件，便于测试与离线消融。**函数签名与返回值结构保持不变。**
+
+    返回前按 canonical key 排序（客户按 customer_id，边按 source/target/
+    relation）：不同后端返回顺序不同（local 为文件序、hbase 按 rowkey），
+    而下游 GNN 用固定 seed 按位置索引采样正负边，顺序差异会被放大为不同的
+    训练信号。统一排序后 local 与 hbase 后端结果可复现且完全一致。
     """
     if processed is not None or edges_path is not None:
         store = LocalFileStore(processed_path=processed, edges_path=edges_path)
-        return store.load_customers(), store.load_edges()
-    store = get_store()
-    return store.load_customers(), store.load_edges()
+    else:
+        store = get_store()
+    customers = sorted(store.load_customers(), key=lambda c: _id_key(c["customer_id"]))
+    edges = sorted(store.load_edges(),
+                   key=lambda e: (_id_key(e.get("source", "")),
+                                  _id_key(e.get("target", "")),
+                                  e.get("relation", "")))
+    return customers, edges
 
 
 def build_profile(customers: list[dict], edges: list[dict],
