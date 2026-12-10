@@ -1,4 +1,4 @@
-"""HBase 后端：通过 HBase REST（默认 8080）读写客户与关系数据。
+"""HBase 后端：通过 HBase REST（宿主机默认 18080，避开 financetech-api 的 8080）读写客户与关系数据。
 
 为何选 REST 而非 Thrift
     * REST 是 HTTP + JSON，标准库 ``urllib`` 即可实现，**不引入 happybase/thrift 依赖**，

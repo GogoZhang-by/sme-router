@@ -5,7 +5,7 @@
 # 手动运维或 CI 中独立建表。
 set -euo pipefail
 
-HBASE_REST="${HBASE_REST:-http://127.0.0.1:8080}"
+HBASE_REST="${HBASE_REST:-http://127.0.0.1:18080}"
 
 create_if_missing() {
   local table="$1"

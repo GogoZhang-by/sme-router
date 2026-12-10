@@ -112,7 +112,7 @@ services:
       - "16010:16010" # Master Web UI
       - "16020:16020" # RegionServer RPC
       - "16030:16030" # RegionServer Web UI
-      - "8080:8080"   # HBase REST（适配层默认走这里）
+      - "18080:8080"  # HBase REST（宿主机 18080 避开 financetech-api 的 8080）
       - "9090:9090"   # HBase Thrift
       - "2181:2181"   # ZooKeeper
     environment:

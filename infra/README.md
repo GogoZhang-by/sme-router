@@ -58,7 +58,7 @@ docker compose -f infra/docker-compose.yml --profile hive --profile hbase up -d
 | Hive Metastore | 9083 | Thrift |
 | HiveServer2 | 10000 / 10002 | JDBC / Web UI |
 | HBase Master | 16010 | Web UI |
-| HBase REST | 8080 | **适配层默认入口** |
+| HBase REST | 18080 | **适配层默认入口**（避开与 financetech-api 的 8080 冲突） |
 | HBase Thrift | 9090 | 备选 |
 | ZooKeeper | 2181 | HBase 内置 |
 

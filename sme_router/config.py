@@ -74,7 +74,7 @@ ADMIT_LEVELS = ["可触达", "需留意", "需谨慎"]
 # ---------------- 数据源（本地文件 / HBase），见 docs/adr/0005-storage-adapter.md ----------------
 STORAGE_BACKEND = os.getenv("SME_STORAGE_BACKEND", "local")   # local | hbase
 HBASE_HOST = os.getenv("SME_HBASE_HOST", "127.0.0.1")
-HBASE_REST_PORT = int(os.getenv("SME_HBASE_REST_PORT", "8080"))
+HBASE_REST_PORT = int(os.getenv("SME_HBASE_REST_PORT", "18080"))
 HBASE_TIMEOUT = int(os.getenv("SME_HBASE_TIMEOUT", "10"))
 HBASE_CUSTOMER_TABLE = "sme_customer"
 HBASE_EDGE_TABLE = "sme_edge"
