@@ -58,3 +58,46 @@
 **准入三档命名**（徽章与结论必须统一）：`可触达` / `需留意` / `需谨慎`。
 
 **铁律：字段查无记录时显示"未核查"（灰），绝不显示"安全"（绿）。**"查不到"和"没有问题"是两件事。
+
+## 六、数仓分层（Hive）
+
+`infra/hive/ddl/` 提供三层建模，对应 `scripts/export_hive_staging.py` 展平出的 CSV。
+
+| 层 | 表 | 说明 | 关键约束 |
+| --- | --- | --- | --- |
+| ODS | `ods_customer` / `ods_customer_signal` / `ods_customer_risk` / `ods_edge` | 贴源，EXTERNAL TABLE 直读 HDFS CSV | 保留 `latent_*` 七列 |
+| DWD | `dwd_customer` / `dwd_customer_signal` / `dwd_customer_risk` / `dwd_edge` | 清洗、去重、类型规整，PARQUET + 按 `dt` 分区 | **物理剔除 `latent_*`** |
+| DWS | `dws_customer_feature` / `dws_region_industry` | 面向模型与报表的宽表 | 聚合出 `risk_cnt` / `signal_cnt` / `out_degree` |
+
+**分层即防泄漏机制**：`latent_*`（仿真真值）只存在于 ODS，DWD 起被物理删除。任何从 DWD 下游取数的模型都不可能在结构上"看到答案"。这与 ADR-0004（图嵌入不得用转化标签训练）是同一条纪律的两处落地。
+
+字段映射（ODS CSV ↔ 客户字典）：
+
+| CSV 列 | 来源字段 |
+| --- | --- |
+| `latent_turnover` … `latent_data` | `latent.{turnover…data}`（7 列） |
+| `ods_customer_signal.signal_seq` | `signals[]` 数组下标（从 1 起） |
+| `ods_customer_risk.severity` | `risk_hits[].severity` |
+
+## 七、HBase 表结构
+
+`infra/hbase/create_tables.sh` 建表，`scripts/load_to_hbase.py` 灌数。
+
+### `sme_customer`（rowkey = `customer_id`）
+
+| 列族 | 列 | 说明 |
+| --- | --- | --- |
+| `p` | `industry` `employee_scale` `revenue_band` `age_years` `region` `completeness` `graph_degree` `n_upstream` `n_region` | 画像标量 |
+| `l` | `turnover` `equip` `supply` `policy` `peer` `pain` `data` | 仿真真值（仅仿真器读） |
+| `s` | `json` | `signals[]` 完整 JSON |
+| `r` | `json` | `risk_hits[]` 完整 JSON |
+| `n` | `json` | `neighbors[]` 完整 JSON |
+| `z` | `d00`…`d15` | 16 维画像向量（pipeline 回写） |
+
+### `sme_edge`（rowkey = `<source>_<target>_<relcode>`）
+
+| 列族 | 列 | 说明 |
+| --- | --- | --- |
+| `e` | `source` `target` `relation` | 关系边；`relcode`：同园区→`peer`、上下游→`supply`、其余→`other` |
+
+> 行键只用 ASCII 分隔符 `_`，规避 URL 中 `#` 被当作 fragment 的坑；扫描结果在适配层统一按 rowkey 排序，保证与本地文件后端**顺序一致、结果确定**。

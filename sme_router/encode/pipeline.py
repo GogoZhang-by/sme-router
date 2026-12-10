@@ -5,8 +5,6 @@ use_text / use_graph 两个开关供消融实验使用，默认全开。
 """
 from __future__ import annotations
 
-import json
-
 import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
@@ -15,19 +13,21 @@ from sme_router import config as C
 from sme_router.encode import graph_channel as G
 from sme_router.encode import structured as S
 from sme_router.encode import text_channel as T
+from sme_router.storage import LocalFileStore, get_store
 
 
 def load_data(processed: str | None = None, edges_path: str | None = None):
-    """读取客户表与边表。默认走 data/ 下的标准路径。"""
-    p = C.PROCESSED_DIR / "customers.json" if processed is None else None
-    customers = json.loads(open(processed or p, encoding="utf-8").read())
-    import csv
-    ep = edges_path or (C.GRAPH_DIR / "edges.csv")
-    edges = []
-    with open(ep, encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            edges.append(row)
-    return customers, edges
+    """读取客户表与边表。
+
+    数据来源由 ``config.STORAGE_BACKEND`` 决定（``local`` 读 data/ 目录，
+    ``hbase`` 走 HBase REST）。显式传入 ``processed`` / ``edges_path`` 时
+    强制走本地文件，便于测试与离线消融。**函数签名与返回值结构保持不变。**
+    """
+    if processed is not None or edges_path is not None:
+        store = LocalFileStore(processed_path=processed, edges_path=edges_path)
+        return store.load_customers(), store.load_edges()
+    store = get_store()
+    return store.load_customers(), store.load_edges()
 
 
 def build_profile(customers: list[dict], edges: list[dict],

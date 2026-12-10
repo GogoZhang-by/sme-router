@@ -1,4 +1,5 @@
 """全局配置。所有常量集中于此，禁止散落到各模块（见 PROJECT_CONTEXT.md 第 6.4 节）。"""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,3 +70,14 @@ RISK_SEVERITY = {
 
 # 准入三档（与前端徽章、结论共用同一套命名）
 ADMIT_LEVELS = ["可触达", "需留意", "需谨慎"]
+
+# ---------------- 数据源（本地文件 / HBase），见 docs/adr/0005-storage-adapter.md ----------------
+STORAGE_BACKEND = os.getenv("SME_STORAGE_BACKEND", "local")   # local | hbase
+HBASE_HOST = os.getenv("SME_HBASE_HOST", "127.0.0.1")
+HBASE_REST_PORT = int(os.getenv("SME_HBASE_REST_PORT", "8080"))
+HBASE_TIMEOUT = int(os.getenv("SME_HBASE_TIMEOUT", "10"))
+HBASE_CUSTOMER_TABLE = "sme_customer"
+HBASE_EDGE_TABLE = "sme_edge"
+
+# 仿真真值字段名（禁止作为模型特征，仅仿真器读取）
+LATENT_KEYS = ["turnover", "equip", "supply", "policy", "peer", "pain", "data"]

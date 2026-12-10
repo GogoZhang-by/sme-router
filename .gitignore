@@ -40,3 +40,7 @@ config.local.*
 data/raw/
 *.csv.bak
 *.json.bak
+
+# ---- Hive 装载中间产物（由 scripts/export_hive_staging.py 生成）----
+infra/staging/
+infra/.env
