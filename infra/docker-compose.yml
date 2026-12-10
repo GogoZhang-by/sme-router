@@ -118,7 +118,8 @@ services:
     environment:
       HBASE_MANAGES_ZK: "true"
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8080/version || exit 1"]
+      # 镜像内无 curl，用 wget 探测容器内部 REST 端口（8080 不变）
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/version || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 30
