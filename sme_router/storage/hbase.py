@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,14 +51,22 @@ class HBaseStore:
 
     def _request(self, method: str, path: str, body: bytes | None = None,
                  headers: dict[str, str] | None = None) -> tuple[int, bytes]:
-        req = urllib.request.Request(self._url(path), data=body, method=method)
-        for k, v in (headers or {}).items():
-            req.add_header(k, v)
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return resp.status, resp.read()
-        except urllib.error.HTTPError as e:  # 404 等业务状态码不抛异常上抛
-            return e.code, e.read()
+        # 对 503 退避重试：HBase REST 先于 Master 就绪，启动窗口内建表/扫描会
+        # 瞬时返回 503（Master 未就绪）。重试让首次灌数无需人工等待。
+        last: tuple[int, bytes] = (0, b"")
+        for attempt in range(6):  # 首次 + 5 次重试
+            req = urllib.request.Request(self._url(path), data=body, method=method)
+            for k, v in (headers or {}).items():
+                req.add_header(k, v)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as e:  # 404 等业务状态码不抛异常上抛
+                last = (e.code, e.read())
+                if e.code != 503 or attempt == 5:
+                    return last
+                time.sleep(2 * (attempt + 1))
+        return last
 
     # ------------------------------------------------------------------ schema
     def ping(self) -> bool:
@@ -77,10 +86,12 @@ class HBaseStore:
                                   headers={"Accept": "application/json"})
         if status == 200:
             return
-        schema = {"Table": {
-            "TableName": table,
+        # HBase REST 建表要求扁平 JSON：{"name": <table>, "ColumnSchema": [...]}；
+        # 外层包 {"Table": {...}} 或字段名用 TableName 会被服务端判为 503。
+        schema = {
+            "name": table,
             "ColumnSchema": [{"name": f} for f in families],
-        }}
+        }
         body = json.dumps(schema).encode("utf-8")
         status, raw = self._request(
             "POST", f"/{table}/schema", body=body,
