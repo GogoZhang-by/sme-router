@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import random
-from pathlib import Path
 
 from sme_router import config as C
 
@@ -85,9 +84,7 @@ def latent_preferences(rec: dict, degree_map: dict) -> dict:
     这样"去掉文本通道"或"去掉图谱通道"才会真实造成性能损失，消融才有因果。
     """
     sig_types = [s["type"] for s in rec["signals"]]
-    sig_sent = [s["sentiment"] for s in rec["signals"]]
     has_expand = any(k in t for t in sig_types for k in ("招聘", "中标", "产能", "著作权"))
-    has_negative = "负面" in sig_sent
     has_tax_up = any("纳税" in t for t in sig_types)
     n_neighbors = degree_map.get(rec["customer_id"], 0)
     n_upstream = rec.get("n_upstream", 0)
