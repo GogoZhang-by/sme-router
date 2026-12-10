@@ -20,6 +20,13 @@
 - `sme_router/encode/pipeline.py::load_data` 内部改为委托 `get_store()`，公开签名与返回值结构不变。
 - 四条消融数字保持逐位一致：full 0.6457 / no_graph 0.6297 / no_text 0.6300 / structured 0.6221。
 
+### Fixed
+
+- `HBaseStore` 建表请求体改为 HBase REST 要求的扁平 JSON（`{"name":..., "ColumnSchema":[...]}`）；原外层 `{"Table":{...}}` 包装会触发服务端 503（仅真实 HBase 暴露，单测未覆盖此路径）。
+- `HBaseStore._request` 对 HTTP 503 增加退避重试，容忍 REST 先于 Master 就绪的启动竞态，首次灌数无需人工等待。
+- `load_data()` 按节点 ID 数值序统一排序客户与边：local（文件序）与 hbase（rowkey 字符串序）返回顺序不同，会经 GNN 按位置索引的负采样放大为不同结果；排序后两后端 pipeline 输出逐行 bit-identical，并恢复原消融基线。
+- `infra/docker-compose.yml` HBase healthcheck 由 `curl` 改为 `wget`：`harisekhon/hbase` 镜像无 curl，原 healthcheck 恒失败导致容器被误标 unhealthy。
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
