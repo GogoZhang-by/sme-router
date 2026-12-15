@@ -1,11 +1,12 @@
 """L1-图谱通道：两层层间聚合（GraphSAGE 风格）+ 链接预测自监督训练。
 
-为什么用 numpy 手写而不是 PyTorch Geometric
-------------------------------------------
-1) 本期图规模仅 200 节点 / 573 条边，稠密矩阵传播比稀疏框架更快，无 GPU 依赖；
+为什么用 numpy/scipy 手写而不是 PyTorch Geometric
+------------------------------------------------
+1) 图规模从 200 到 10 万+ 节点：邻接矩阵改用 scipy.sparse CSR 存（内存 O(边数)），
+   稠密 n×n 在 10 万节点下会耗尽内存，稀疏化后单机即可承载，无 GPU 依赖；
 2) 每一层的聚合与梯度都写在代码里，答辩时可以逐行解释"消息怎么传、梯度怎么回传"，
    这比"我调了 PyG"更有说服力；
-3) 环境无需安装 torch（当前环境确实没有），降低交件包的复现门槛。
+3) 环境无需安装 torch（当前环境确实没有），scipy 已随 sklearn 安装，零新增依赖。
 
 算法说明
 --------
@@ -19,6 +20,7 @@
 from __future__ import annotations
 
 import numpy as np
+import scipy.sparse as sp
 
 from sme_router import config as C
 
@@ -28,7 +30,8 @@ def build_graph(edges: list[dict], node_ids: list[str], node_feats: np.ndarray,
     """构建归一化邻接与训练用样本。node_feats 的行顺序必须与 node_ids 一致。"""
     n = len(node_ids)
     id2idx = {cid: i for i, cid in enumerate(node_ids)}
-    A = np.zeros((n, n), dtype=np.float64)
+    rows: list[int] = []
+    cols: list[int] = []
     upstream_cnt = np.zeros(n, dtype=np.float64)     # 入边数 = 上游邻居数
     region_cnt = np.zeros(n, dtype=np.float64)       # 同园区邻居数
     pos_pairs = []
@@ -36,7 +39,8 @@ def build_graph(edges: list[dict], node_ids: list[str], node_feats: np.ndarray,
         u, v = id2idx.get(e["source"]), id2idx.get(e["target"])
         if u is None or v is None or u == v:
             continue
-        A[u, v] = A[v, u] = 1.0
+        rows += [u, v]
+        cols += [v, u]
         if e.get("relation") == "上下游":
             upstream_cnt[v] += 1.0                   # target 的上游是 source
         if e.get("relation") == "同园区":
@@ -44,10 +48,11 @@ def build_graph(edges: list[dict], node_ids: list[str], node_feats: np.ndarray,
             region_cnt[v] += 1.0
         if u < v:
             pos_pairs.append((u, v))
-    A = A + np.eye(n)                      # 自环
-    d = A.sum(axis=1)
-    D_inv_sqrt = np.diag(1.0 / np.sqrt(np.clip(d, 1e-9, None)))
-    A_norm = D_inv_sqrt @ A @ D_inv_sqrt
+    A = sp.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    A = A + sp.identity(n, format="csr")             # 自环
+    d = np.asarray(A.sum(axis=1)).ravel()
+    D_inv_sqrt = sp.diags(1.0 / np.sqrt(np.clip(d, 1e-9, None)), format="csr")
+    A_norm = (D_inv_sqrt @ A @ D_inv_sqrt).tocsr()
 
     rng = np.random.default_rng(seed)
     pos_set = set(pos_pairs)
@@ -104,12 +109,12 @@ def train_graphsage(g: dict, epochs: int = C.GNN_EPOCHS, hidden: int = C.GNN_HID
     b1_, b2_, eps, step = 0.9, 0.999, 1e-8, 0
     losses = []
 
+    AX = np.asarray(A @ X)                 # 稀疏@稠密；X 不变，提到循环外
     for _ in range(epochs):
         # ---- 前向 ----
-        AX = A @ X
         Z1 = AX @ P["W1"] + P["b1"]
         H1 = np.maximum(Z1, 0.0)
-        AH1 = A @ H1
+        AH1 = np.asarray(A @ H1)
         Z2 = AH1 @ P["W2"] + P["b2"]
         H2n, nrm = _l2norm(Z2)                 # 归一化后再算点积
 
@@ -135,7 +140,7 @@ def train_graphsage(g: dict, epochs: int = C.GNN_EPOCHS, hidden: int = C.GNN_HID
 
         dW2 = AH1.T @ dZ2
         db2 = dZ2.sum(axis=0)
-        dH1 = A.T @ dZ2 @ P["W2"].T
+        dH1 = np.asarray(A.T @ dZ2) @ P["W2"].T
         dZ1 = dH1 * (Z1 > 0)
         dW1 = AX.T @ dZ1
         db1 = dZ1.sum(axis=0)
@@ -152,9 +157,9 @@ def train_graphsage(g: dict, epochs: int = C.GNN_EPOCHS, hidden: int = C.GNN_HID
             P[k] -= lr * mhat / (np.sqrt(vhat) + eps)
 
     # 用训练后的参数重新前向一次，得到最终表征
-    Z1 = (A @ X) @ P["W1"] + P["b1"]
+    Z1 = AX @ P["W1"] + P["b1"]
     H1 = np.maximum(Z1, 0.0)
-    Z2 = (A @ H1) @ P["W2"] + P["b2"]
+    Z2 = np.asarray(A @ H1) @ P["W2"] + P["b2"]
     H2n, _ = _l2norm(Z2)
 
     # 归一化会丢掉模长（≈节点度数），因此把拓扑位置显式拼回：

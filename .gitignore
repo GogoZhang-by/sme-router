@@ -38,6 +38,7 @@ config.local.*
 
 # ---- 原始数据（脱敏前一律不入库，见 docs/DATA_DICT.md）----
 data/raw/
+data/scaled/
 *.csv.bak
 *.json.bak
 

@@ -10,12 +10,15 @@
 替换入口见 docs/DATA_DICT.md。所有随机性由 config.SEED 控制，可复现。
 
 用法：
-    python -m scripts.make_placeholder_data
+    python -m scripts.make_placeholder_data                  # 200 节点，写 data/ 下标准路径
+    python -m scripts.make_placeholder_data --scale 100000   # 10 万节点，写 data/scaled/（压测用）
+    python -m scripts.make_placeholder_data --scale 5000 --out-dir data/scaled
 """
 from __future__ import annotations
 
 import json
 import random
+from pathlib import Path
 
 from sme_router import config as C
 
@@ -64,6 +67,8 @@ SIGNAL_POOL = [(s, "正面") for s in POS_SIGNALS] + \
               [(s, "中性") for s in NEU_SIGNALS] + \
               [(s, "负面") for s in NEG_SIGNALS]
 
+CHAIN = [("制造业", "批零业"), ("物流", "制造业"), ("农产品加工", "批零业"), ("纺织服装", "批零业")]
+
 
 def revenue_band(emp: int) -> str:
     if emp <= 5:
@@ -106,46 +111,55 @@ def latent_preferences(rec: dict, degree_map: dict) -> dict:
             "policy": s_policy, "peer": s_peer, "pain": s_pain, "data": s_data}
 
 
-def build():
-    records = []
+def _showcase_records() -> list[dict]:
+    return [{
+        "customer_id": s["cid"], "industry": s["industry"],
+        "employee_scale": s["emp"], "revenue_band": revenue_band(s["emp"]),
+        "age_years": s["age"], "region": s["region"],
+        "signals": [{"type": t, "sentiment": se, "source": "公开经营信息"}
+                    for t, se in s["signals"]],
+        "risk_hits": [{"item": it, "detail": dt} for it, dt in s["risk"]],
+        "completeness": s["completeness"],
+    } for s in SHOWCASE]
 
-    # --- 前 8 个展示样本 ---
-    for s in SHOWCASE:
-        records.append({
-            "customer_id": s["cid"], "industry": s["industry"],
-            "employee_scale": s["emp"], "revenue_band": revenue_band(s["emp"]),
-            "age_years": s["age"], "region": s["region"],
-            "signals": [{"type": t, "sentiment": se, "source": "公开经营信息"}
-                        for t, se in s["signals"]],
-            "risk_hits": [{"item": it, "detail": dt} for it, dt in s["risk"]],
-            "completeness": s["completeness"],
-        })
 
-    # --- K-09 ~ K-200 合成 ---
-    for i in range(9, C.N_CUSTOMERS + 1):
-        emp = rng.choice([3, 5, 8, 12, 18, 25, 35, 50])
-        age = rng.randint(1, 15)
-        ind = rng.choice(C.INDUSTRIES)
-        reg = rng.choice(C.REGIONS)
-        n_sig = rng.randint(1, 3)
-        sigs = rng.sample(SIGNAL_POOL, n_sig)
-        # 约 12% 客户带 1 条风险命中
-        risk = []
-        if rng.random() < 0.12:
-            item = rng.choice(C.RISK_ITEMS)
-            risk = [{"item": item, "detail": rng.choice(["1 条 · 已结案", "1 条 · 处罚 0.5 万元",
-                                                         "1 条 · 逾期未处理"])}]
-        records.append({
-            "customer_id": f"K-{i:02d}", "industry": ind,
-            "employee_scale": emp, "revenue_band": revenue_band(emp),
-            "age_years": age, "region": reg,
-            "signals": [{"type": t, "sentiment": se, "source": "公开经营信息"}
-                        for t, se in sigs],
-            "risk_hits": risk,
-            "completeness": round(rng.uniform(0.35, 0.95), 2),
-        })
+def _synthetic_record(i: int) -> dict:
+    """生成第 i 个合成客户。rng 调用顺序与历史实现严格一致，保证 200 节点结果可复现。"""
+    emp = rng.choice([3, 5, 8, 12, 18, 25, 35, 50])
+    age = rng.randint(1, 15)
+    ind = rng.choice(C.INDUSTRIES)
+    reg = rng.choice(C.REGIONS)
+    n_sig = rng.randint(1, 3)
+    sigs = rng.sample(SIGNAL_POOL, n_sig)
+    # 约 12% 客户带 1 条风险命中
+    risk = []
+    if rng.random() < 0.12:
+        item = rng.choice(C.RISK_ITEMS)
+        risk = [{"item": item, "detail": rng.choice(["1 条 · 已结案", "1 条 · 处罚 0.5 万元",
+                                                     "1 条 · 逾期未处理"])}]
+    return {
+        "customer_id": f"K-{i:02d}", "industry": ind,
+        "employee_scale": emp, "revenue_band": revenue_band(emp),
+        "age_years": age, "region": reg,
+        "signals": [{"type": t, "sentiment": se, "source": "公开经营信息"}
+                    for t, se in sigs],
+        "risk_hits": risk,
+        "completeness": round(rng.uniform(0.35, 0.95), 2),
+    }
 
-    # --- 构图 ---
+
+def _pick_distinct(n: int, k: int, exclude: int = -1) -> set[int]:
+    """从 [0, n) 高效采样 k 个互异下标（可排除 exclude），O(k) 期望，避免 O(n) 全量采样。"""
+    out: set[int] = set()
+    while len(out) < k:
+        j = rng.randrange(n)
+        if j != exclude:
+            out.add(j)
+    return out
+
+
+def _gen_edges_legacy(records: list[dict]) -> list[tuple]:
+    """200 节点路径的历史构图实现，rng 调用顺序保持原样（供可复现基线）。"""
     edges = []
     by_region = {}
     by_ind = {}
@@ -161,8 +175,7 @@ def build():
                     edges.append((a, b, "同园区"))
 
     # 产业链：制造 → 批零、物流 → 制造、农产品加工 → 批零
-    chain = [("制造业", "批零业"), ("物流", "制造业"), ("农产品加工", "批零业"), ("纺织服装", "批零业")]
-    for up, down in chain:
+    for up, down in CHAIN:
         ups = by_ind.get(up, [])
         downs = by_ind.get(down, [])
         if not ups or not downs:
@@ -176,7 +189,51 @@ def build():
         a, b = rng.sample(records, 2)
         edges.append((a["customer_id"], b["customer_id"], "同法人"))
 
-    # 去重（无向）
+    return edges
+
+
+def _gen_edges_fast(records: list[dict]) -> list[tuple]:
+    """大规模构图：同园区/产业链/同法人三类的度目标与历史一致，但用 O(1) 采样替代 O(n)。"""
+    edges = []
+    by_region = {}
+    by_ind = {}
+    for r in records:
+        by_region.setdefault(r["region"], []).append(r["customer_id"])
+        by_ind.setdefault(r["industry"], []).append(r["customer_id"])
+
+    # 同园区：每个节点连 2 个同园区其他节点
+    for nodes in by_region.values():
+        n = len(nodes)
+        for i, a in enumerate(nodes):
+            k = min(2, n - 1)
+            if k <= 0:
+                continue
+            for j in _pick_distinct(n, k, exclude=i):
+                edges.append((a, nodes[j], "同园区"))
+
+    # 产业链
+    for up, down in CHAIN:
+        ups = by_ind.get(up, [])
+        downs = by_ind.get(down, [])
+        if not ups or not downs:
+            continue
+        m = len(downs)
+        for u in ups:
+            k = min(2, m)
+            for j in _pick_distinct(m, k):
+                edges.append((u, downs[j], "上下游"))
+
+    # 同法人：少量
+    n = len(records)
+    for _ in range(int(n * 0.05)):
+        a, b = _pick_distinct(n, 2)
+        edges.append((records[a]["customer_id"], records[b]["customer_id"], "同法人"))
+
+    return edges
+
+
+def _dedup_edges(edges: list[tuple]) -> list[dict]:
+    """无向去重。"""
     seen, uniq = set(), []
     for u, v, t in edges:
         key = tuple(sorted((u, v)))
@@ -184,8 +241,11 @@ def build():
             continue
         seen.add(key)
         uniq.append({"source": u, "target": v, "relation": t})
+    return uniq
 
-    # 回填 degree / neighbors
+
+def _backfill(records: list[dict], uniq: list[dict]) -> dict:
+    """回填 degree / neighbors / n_upstream / n_region。返回 degree_map。"""
     adj = {}
     for e in uniq:
         adj.setdefault(e["source"], []).append((e["target"], e["relation"]))
@@ -198,20 +258,19 @@ def build():
         r["n_upstream"] = sum(1 for _, rel in nb if rel == "上下游")
         r["n_region"] = sum(1 for _, rel in nb if rel == "同园区")
         r["neighbors"] = [{"id": n, "relation": rel} for n, rel in nb[:5]]
+    return degree_map
 
-    # --- 写入隐性偏好（仿真器读取；Bandit 不可见，仅供生成奖励） ---
-    for r in records:
-        r["latent"] = latent_preferences(r, degree_map)
 
-    # --- 落盘 ---
-    C.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    C.GRAPH_DIR.mkdir(parents=True, exist_ok=True)
+def _write(records: list[dict], uniq: list[dict], processed_dir: Path, graph_dir: Path,
+           degree_map: dict) -> None:
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    graph_dir.mkdir(parents=True, exist_ok=True)
 
-    out = C.PROCESSED_DIR / "customers.json"
+    out = processed_dir / "customers.json"
     out.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
 
     import csv
-    ep = C.GRAPH_DIR / "edges.csv"
+    ep = graph_dir / "edges.csv"
     with ep.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["source", "target", "relation"])
         w.writeheader()
@@ -227,5 +286,49 @@ def build():
     print(f"relations : {rel_cnt}")
 
 
+def build():
+    """200 节点基线：写 data/processed 与 data/graph（被测试与 CI 依赖）。"""
+    records = _showcase_records()
+    for i in range(9, C.N_CUSTOMERS + 1):
+        records.append(_synthetic_record(i))
+
+    uniq = _dedup_edges(_gen_edges_legacy(records))
+    degree_map = _backfill(records, uniq)
+
+    for r in records:
+        r["latent"] = latent_preferences(r, degree_map)
+
+    _write(records, uniq, C.PROCESSED_DIR, C.GRAPH_DIR, degree_map)
+
+
+def build_scaled(n_customers: int, out_dir: str | None = None):
+    """大规模压测数据：O(N) 构图，写独立目录（默认 data/scaled/{n}，已被 .gitignore 忽略）。"""
+    root = Path(out_dir) if out_dir else C.DATA_DIR / "scaled" / str(n_customers)
+
+    records = _showcase_records()
+    for i in range(9, n_customers + 1):
+        records.append(_synthetic_record(i))
+
+    uniq = _dedup_edges(_gen_edges_fast(records))
+    degree_map = _backfill(records, uniq)
+
+    for r in records:
+        r["latent"] = latent_preferences(r, degree_map)
+
+    _write(records, uniq, root / "processed", root / "graph", degree_map)
+
+
 if __name__ == "__main__":
-    build()
+    import argparse
+
+    p = argparse.ArgumentParser(description="生成占位客户画像与图谱")
+    p.add_argument("--scale", type=int, default=None,
+                   help="客户总数；默认 200（写 data/processed 与 data/graph）")
+    p.add_argument("--out-dir", type=str, default=None,
+                   help="输出根目录；大规模时默认 data/scaled")
+    args = p.parse_args()
+
+    if args.scale is None or args.scale == C.N_CUSTOMERS:
+        build()
+    else:
+        build_scaled(args.scale, args.out_dir)

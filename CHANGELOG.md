@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- **数据放大**：`scripts/make_placeholder_data.py` 增加 `--scale` / `--out-dir`，可生成 10 万节点 / 30 万边压测数据（写到 `data/scaled/{n}/`，已 gitignore）；200 节点默认路径输出逐字节可复现。
+- **压测脚本**：`scripts/benchmark_scale.py`，测量 10k / 100k 节点画像编码的耗时与内存。
+- **ADR-0006**：图计算引擎选型（scipy.sparse 稀疏化，而非 GraphScope/Spark）。
+
+### Changed
+
+- **图通道稀疏化**：`sme_router/encode/graph_channel.py` 邻接矩阵 `A_norm` 由稠密 numpy 改为 scipy.sparse CSR。10 万节点 / 30 万边单机跑通（编码约 204s、689MB）；200 节点结果与稠密版一致（四位小数），四条消融数字不变。
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

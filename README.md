@@ -58,6 +58,7 @@ sme_router/                 # 可安装源码包
 scripts/make_placeholder_data.py
 scripts/export_hive_staging.py   # 展平为 Hive ODS 装载 CSV
 scripts/load_to_hbase.py         # 灌入 HBase 并回读校验
+scripts/benchmark_scale.py       # P2 压测：10k/100k 节点编码耗时与内存
 tests/                      # pytest 用例
 data/{processed,graph}      # 脱敏后的占位数据（data/raw 不入库）
 experiments/                # 消融表 + 曲线 + 逐轮轨迹（可复现产物）
@@ -90,11 +91,32 @@ bash infra/hive/apply_ddl.sh
 
 细节见 [infra/README.md](infra/README.md) 与 [docs/DATA_DICT.md](docs/DATA_DICT.md) 第六、七节。
 
+## 图计算规模化（P2）
+
+图通道已从稠密 numpy 邻接矩阵改为 scipy.sparse CSR（ADR-0006），单机即可从 200 节点扩展到 10 万+ 节点：
+
+```bash
+# 数据放大：生成 10 万节点 / 30 万边（写到 data/scaled/100000/，已 gitignore）
+python -m scripts.make_placeholder_data --scale 100000
+
+# 压测：画像编码在 10k / 100k 节点下的耗时与内存
+python -m scripts.benchmark_scale --n 10000
+python -m scripts.benchmark_scale --n 100000
+```
+
+| 节点数 | 边数 | 编码耗时 | 内存 |
+| --- | --- | --- | --- |
+| 10,000 | 30,556 | ~18s | ~229MB |
+| 100,000 | 304,773 | ~204s | ~689MB |
+
+200 节点基线结果与稠密版一致（full 0.6457 / no_graph 0.6297 / no_text 0.6300 / structured 0.6221，四位小数完全一致），缩放不牺牲可复现性。
+
 ## 当前状态
 
 | 层 | 状态 | 说明 |
 | --- | --- | --- |
 | L1 三通道编码 | ✅ 跑通 | 结构化 27 维 + 文本 8 维 + 图 10 维 |
+| 图计算规模化 | ✅ 跑通 | scipy.sparse 稀疏化，10 万节点单机可跑（ADR-0006） |
 | L2 Bandit 闭环 | ✅ 跑通 | LinUCB 效率 87.86%，优于 ε-greedy 基线 |
 | L3 话术 + 合规 | ✅ 跑通 | 模板版，可拦"先批下来"类软承诺 |
 | 消融实验 | ✅ 跑通 | 去图谱 −1.59pp，去文本 −1.57pp |
