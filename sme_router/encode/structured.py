@@ -23,8 +23,6 @@ def _onehot(values: list[str], vocab: list[str]) -> np.ndarray:
 
 def build_structured_features(customers: list[dict]) -> tuple[np.ndarray, list[str], dict]:
     """返回 (N x k 数组, 列名, 元信息)。"""
-    n = len(customers)
-
     emp = np.array([c.get("employee_scale", np.nan) for c in customers], dtype=float)
     age = np.array([c.get("age_years", np.nan) for c in customers], dtype=float)
     comp = np.array([c.get("completeness", np.nan) for c in customers], dtype=float)

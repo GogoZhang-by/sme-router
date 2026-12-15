@@ -34,7 +34,6 @@ def build_text_features(customers: list[dict]) -> tuple[np.ndarray, list[str], d
         k = max(1, len(sigs))
         types = [s.get("type", "") for s in sigs]
         sent = [s.get("sentiment", "") for s in sigs]
-        joined = "".join(types)
 
         feats[i, 0] = min(1.0, len(sigs) / 5.0)
         feats[i, 1] = sum(1 for s in sent if s == "正面") / k

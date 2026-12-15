@@ -53,13 +53,42 @@ sme_router/                 # 可安装源码包
 ├── encode/                 # L1：structured / text_channel / graph_channel / pipeline
 ├── decide/                 # L2：simulator / bandit / evaluate
 ├── generate/               # L3：script_gen / compliance
+├── storage/                # 数据源适配层：local（默认）/ hbase
 └── pipeline.py             # 端到端入口
 scripts/make_placeholder_data.py
+scripts/export_hive_staging.py   # 展平为 Hive ODS 装载 CSV
+scripts/load_to_hbase.py         # 灌入 HBase 并回读校验
 tests/                      # pytest 用例
 data/{processed,graph}      # 脱敏后的占位数据（data/raw 不入库）
 experiments/                # 消融表 + 曲线 + 逐轮轨迹（可复现产物）
+infra/                      # 大数据底座：docker-compose + Hive DDL + HBase 建表
 docs/                       # DECISIONS / DATA_DICT / EXPERIMENTS / HANDOFF / adr / figures
 ```
+
+## 大数据底座（P1）
+
+数据源默认读本地文件，**不启动任何容器也能跑通全流程**。需要演示 Hive / HBase 时：
+
+```bash
+# HBase：建表 + 灌数 + 回读校验，然后可切换后端重跑
+docker compose -f infra/docker-compose.yml --profile hbase up -d
+python -m scripts.load_to_hbase
+# export SME_STORAGE_BACKEND=hbase   （Windows: $env:SME_STORAGE_BACKEND="hbase"）
+python -m sme_router.pipeline --stage all
+
+# Hive：ODS→DWD→DWS 分层建模
+docker compose -f infra/docker-compose.yml --profile hive up -d
+python -m scripts.export_hive_staging
+bash infra/hive/apply_ddl.sh
+```
+
+| 层 | 表 | 职责 |
+| --- | --- | --- |
+| ODS | `ods_customer` / `ods_customer_signal` / `ods_customer_risk` / `ods_edge` | 贴源，保留 `latent_*` |
+| DWD | `dwd_customer` / `dwd_customer_signal` / `dwd_customer_risk` / `dwd_edge` | 清洗去重，**物理剔除 `latent_*`** |
+| DWS | `dws_customer_feature` / `dws_region_industry` | 聚合宽表，供模型与报表 |
+
+细节见 [infra/README.md](infra/README.md) 与 [docs/DATA_DICT.md](docs/DATA_DICT.md) 第六、七节。
 
 ## 当前状态
 

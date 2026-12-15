@@ -106,13 +106,15 @@ def plot_curves(df: pd.DataFrame, out_dir=None, prefix: str = "curve"):
     ax = axes[0]
     ax.plot(df["t"], df["rolling_conversion"], lw=1.4)
     ax.set_title("Rolling conversion rate (window=50)")
-    ax.set_xlabel("round"); ax.set_ylabel("conversion")
+    ax.set_xlabel("round")
+    ax.set_ylabel("conversion")
     ax.grid(alpha=0.3)
 
     ax = axes[1]
     ax.plot(df["t"], df["cum_regret"], lw=1.4, color="crimson")
     ax.set_title("Cumulative strategy regret")
-    ax.set_xlabel("round"); ax.set_ylabel("regret")
+    ax.set_xlabel("round")
+    ax.set_ylabel("regret")
     ax.grid(alpha=0.3)
 
     fig.tight_layout()

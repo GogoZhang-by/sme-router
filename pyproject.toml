@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sme-router"
-version = "0.1.0"
+version = "0.2.0"
 description = "普惠小微获客策略路由台：三层架构（编码 / 决策 / 生成）的上下文多臂老虎机获客路由"
 readme = "README.md"
 requires-python = ">=3.10"
